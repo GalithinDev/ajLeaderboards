@@ -37,11 +37,16 @@ public class Listeners implements Listener {
         }
         if(!plugin.getAConfig().getBoolean("update-stats")) return;
         if(!plugin.getAConfig().getBoolean("update-on-join")) return;
+        if(plugin.isHuskSyncEnabled()) {
+            plugin.waitForHuskSync(e.getPlayer());
+            return;
+        }
         plugin.getScheduler().runTaskAsynchronously(() -> plugin.getCache().updatePlayerStats(e.getPlayer()));
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
+        plugin.finishHuskSyncWait(e.getPlayer().getUniqueId());
         plugin.getCache().cleanPlayer(e.getPlayer());
     }
 

@@ -38,6 +38,7 @@ import us.ajg0702.leaderboards.displays.lpcontext.WithLPCtx;
 import us.ajg0702.leaderboards.displays.lpcontext.WithoutLPCtx;
 import us.ajg0702.leaderboards.displays.signs.SignManager;
 import us.ajg0702.leaderboards.formatting.PlaceholderFormatter;
+import us.ajg0702.leaderboards.hooks.HuskSyncListener;
 import us.ajg0702.leaderboards.loaders.MessageLoader;
 import us.ajg0702.leaderboards.nms.legacy.HeadUtils;
 import us.ajg0702.leaderboards.nms.legacy.ThreadFactoryProxy;
@@ -84,6 +85,7 @@ public class LeaderboardPlugin extends JavaPlugin {
     private final PlaceholderFormatter placeholderFormatter = new PlaceholderFormatter(this);
 
     private final Map<String, OfflineUpdater> offlineUpdaters = new ConcurrentHashMap<>();
+    private final Set<UUID> waitingForHuskSync = ConcurrentHashMap.newKeySet();
 
     private boolean vault;
     private Chat vaultChat;
@@ -241,6 +243,10 @@ public class LeaderboardPlugin extends JavaPlugin {
         contextLoader.checkReload();
 
         Bukkit.getPluginManager().registerEvents(new Listeners(this), this);
+        if(isHuskSyncEnabled()) {
+            Bukkit.getPluginManager().registerEvents(new HuskSyncListener(this), this);
+            getLogger().info("HuskSync detected; join updates will wait for HuskSync to finish syncing.");
+        }
 
         if(config.getBoolean("enable-updater")) {
             updateManager = new UpdateManager(utilsLogger, getDescription().getVersion(), "ajLeaderboards", "ajLeaderboards", null, getDataFolder().getParentFile(), "ajLeaderboards update");
@@ -387,6 +393,22 @@ public class LeaderboardPlugin extends JavaPlugin {
 
     public boolean hasVault() {
         return vault;
+    }
+
+    public boolean isHuskSyncEnabled() {
+        return Bukkit.getPluginManager().isPluginEnabled("HuskSync");
+    }
+
+    public void waitForHuskSync(Player player) {
+        waitingForHuskSync.add(player.getUniqueId());
+    }
+
+    public boolean isWaitingForHuskSync(Player player) {
+        return waitingForHuskSync.contains(player.getUniqueId());
+    }
+
+    public void finishHuskSyncWait(UUID playerId) {
+        waitingForHuskSync.remove(playerId);
     }
 
     public SignManager getSignManager() {

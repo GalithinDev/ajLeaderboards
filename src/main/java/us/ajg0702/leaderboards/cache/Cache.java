@@ -771,6 +771,9 @@ public class Cache {
 	}
 
 	public void updatePlayerStats(OfflinePlayer player) {
+		if(player instanceof Player && plugin.isWaitingForHuskSync((Player) player)) {
+			return;
+		}
 		List<String> updatableBoards = plugin.getAConfig().getStringList("only-update");
 		for(String b : plugin.getTopManager().getBoards()) {
 			if(!updatableBoards.isEmpty() && !updatableBoards.contains(b)) continue;
