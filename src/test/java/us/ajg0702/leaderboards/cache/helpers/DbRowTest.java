@@ -13,13 +13,14 @@ import static org.junit.Assert.assertEquals;
 public class DbRowTest {
     @Test
     public void roundTripsStringId() {
-        DbRow row = new DbRow("guild-alpha", 12.5, deltas(), lastTotals(), timestamps(), "Guild", "", "", "Guild");
+        DbRow row = new DbRow("guild-alpha", 12.5, 1234L, deltas(), lastTotals(), timestamps(), "Guild", "", "", "Guild");
 
         JsonObject json = row.toJsonObject();
         DbRow restored = DbRow.fromJsonObject(json);
 
         assertEquals("guild-alpha", restored.getId());
         assertEquals(12.5, restored.getValue(), 0.001);
+        assertEquals(1234L, restored.getScoreTimestamp());
         assertEquals("Guild", restored.getNamecache());
     }
 

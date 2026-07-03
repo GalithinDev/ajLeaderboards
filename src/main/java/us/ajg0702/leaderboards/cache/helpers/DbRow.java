@@ -13,6 +13,7 @@ public class DbRow {
 
     private final String id;
     private final double value;
+    private final long scoreTimestamp;
 
     private final Map<TimedType, Double> deltas;
     private final Map<TimedType, Double> lastTotals;
@@ -30,6 +31,7 @@ public class DbRow {
         this(
                 resultSet.getString(getIndex(resultSet, "id")),
                 resultSet.getDouble(getIndex(resultSet, "value")),
+                resultSet.getLong(getIndex(resultSet, "score_timestamp")),
                 getTypeMaps(resultSet),
                 resultSet.getString(getIndex(resultSet, "namecache")),
                 resultSet.getString(getIndex(resultSet, "prefixcache")),
@@ -42,11 +44,12 @@ public class DbRow {
         positionCache.clear();
     }
 
-    private DbRow(String id, double value, List<Object> typeMaps, String namecache, String prefixcache, String suffixcache, String displaynamecache) {
+    private DbRow(String id, double value, long scoreTimestamp, List<Object> typeMaps, String namecache, String prefixcache, String suffixcache, String displaynamecache) {
         //noinspection unchecked
         this(
                 id,
                 value,
+                scoreTimestamp,
                 (Map<TimedType, Double>) typeMaps.get(0),
                 (Map<TimedType, Double>) typeMaps.get(1),
                 (Map<TimedType, Long>) typeMaps.get(2),
@@ -58,12 +61,21 @@ public class DbRow {
     }
 
     public DbRow(UUID id, double value, Map<TimedType, Double> deltas, Map<TimedType, Double> lastTotals, Map<TimedType, Long> timestamps, String namecache, String prefixcache, String suffixcache, String displaynamecache) {
-        this(id.toString(), value, deltas, lastTotals, timestamps, namecache, prefixcache, suffixcache, displaynamecache);
+        this(id.toString(), value, 0, deltas, lastTotals, timestamps, namecache, prefixcache, suffixcache, displaynamecache);
+    }
+
+    public DbRow(UUID id, double value, long scoreTimestamp, Map<TimedType, Double> deltas, Map<TimedType, Double> lastTotals, Map<TimedType, Long> timestamps, String namecache, String prefixcache, String suffixcache, String displaynamecache) {
+        this(id.toString(), value, scoreTimestamp, deltas, lastTotals, timestamps, namecache, prefixcache, suffixcache, displaynamecache);
     }
 
     public DbRow(String id, double value, Map<TimedType, Double> deltas, Map<TimedType, Double> lastTotals, Map<TimedType, Long> timestamps, String namecache, String prefixcache, String suffixcache, String displaynamecache) {
+        this(id, value, 0, deltas, lastTotals, timestamps, namecache, prefixcache, suffixcache, displaynamecache);
+    }
+
+    public DbRow(String id, double value, long scoreTimestamp, Map<TimedType, Double> deltas, Map<TimedType, Double> lastTotals, Map<TimedType, Long> timestamps, String namecache, String prefixcache, String suffixcache, String displaynamecache) {
         this.id = id;
         this.value = value;
+        this.scoreTimestamp = scoreTimestamp;
         this.deltas = deltas;
         this.lastTotals = lastTotals;
         this.timestamps = timestamps;
@@ -108,6 +120,9 @@ public class DbRow {
     public double getValue() {
         return value;
     }
+    public long getScoreTimestamp() {
+        return scoreTimestamp;
+    }
     public Map<TimedType, Double> getDeltas() {
         return deltas;
     }
@@ -134,7 +149,8 @@ public class DbRow {
     public JsonObject toJsonObject() {
         EasyJsonObject out = new EasyJsonObject()
                 .add("id", getId().toString())
-                .add("value", getValue());
+                .add("value", getValue())
+                .add("score_timestamp", getScoreTimestamp());
         for(TimedType type : TimedType.values()) {
             String lowerName = type.lowerName();
             out.add(lowerName+"_delta", getDeltas().get(type));
@@ -164,6 +180,7 @@ public class DbRow {
         return new DbRow(
                 object.get("id").getAsString(),
                 object.get("value").getAsDouble(),
+                object.has("score_timestamp") ? object.get("score_timestamp").getAsLong() : 0,
                 deltas, lastTotals, timestamps,
                 object.get("namecache").getAsString(),
                 object.get("prefixcache").getAsString(),

@@ -140,6 +140,34 @@ public class H2Method implements CacheMethod {
                     statement.executeUpdate("COMMENT ON TABLE \""+tableName+"\" IS '3';");
                     version = 3;
                 }
+                if(version == 3) {
+                    try {
+                        statement.executeUpdate("alter table \""+tableName+"\" add column score_timestamp BIGINT DEFAULT 0");
+                    } catch(SQLException e) {
+                        String message = e.getMessage();
+                        if(message != null && message.contains("42121")) {
+                            try {
+                                conn.createStatement().executeUpdate("COMMENT ON TABLE \""+tableName+"\" IS '4';");
+                            } catch (SQLException er) {
+                                er.printStackTrace();
+                                throw e;
+                            }
+                        } else {
+                            throw e;
+                        }
+                    }
+                    statement.executeUpdate("COMMENT ON TABLE \""+tableName+"\" IS '4';");
+                    version = 4;
+                }
+                if(version == 4) {
+                    for (TimedType type : TimedType.values()) {
+                        String index = type == TimedType.ALLTIME ? "value" : type.lowerName()+"_delta";
+                        createRankingIndex(conn, tableName, index, "asc");
+                        createRankingIndex(conn, tableName, index, "desc");
+                    }
+                    statement.executeUpdate("COMMENT ON TABLE \""+tableName+"\" IS '5';");
+                    version = 5;
+                }
                 try {
                     statement.executeUpdate("alter table \""+tableName+"\" alter column \"id\" varchar(255)");
                 } catch(SQLException e) {
@@ -150,6 +178,12 @@ public class H2Method implements CacheMethod {
         } catch (SQLException e) {
             e.printStackTrace();
         }
+    }
+
+    private void createRankingIndex(Connection conn, String tableName, String index, String direction) throws SQLException {
+        conn.createStatement().executeUpdate(
+                "create index if not exists `" + Cache.rankingIndexName(tableName, index, direction) + "` on `" + tableName + "` (`" + index + "` " + direction + ", `score_timestamp` asc, `id` asc)"
+        );
     }
 
     @Override

@@ -37,17 +37,20 @@ import java.util.logging.Level;
 public class Cache {
 	private String q = "'";
 
-	private final String SELECT_POSITION = "select 'id','value','namecache','prefixcache','suffixcache','displaynamecache',"+deltaBuilder()+" from '%s' order by '%s' %s, namecache desc limit 1 offset %d";
-	private final String SELECT_PLAYER = "select 'id','value','namecache','prefixcache','suffixcache','displaynamecache',"+deltaBuilder()+" from '%s' order by '%s' %s, namecache desc";
+	private final String SELECT_POSITION = "select 'id','value','score_timestamp','namecache','prefixcache','suffixcache','displaynamecache',"+deltaBuilder()+" from '%s' order by '%s' %s, 'score_timestamp' asc, 'id' asc limit 1 offset %d";
+	private final String SELECT_PLAYER = "select 'id','value','score_timestamp','namecache','prefixcache','suffixcache','displaynamecache',"+deltaBuilder()+" from '%s' order by '%s' %s, 'score_timestamp' asc, 'id' asc";
 	private final String GET_POSITION = "/*%s*/select *,(" +
 				"select count(*) + 1 from '%s' as t2 where " +
 					"t2.'%s' %s t1.'%s' OR " +
-					"(t2.'%s' = t1.'%s' AND t2.namecache > t1.namecache)" + // simple tiebreaker to make sure it's at least consistent
+					"(t2.'%s' = t1.'%s' AND (" +
+						"t2.'score_timestamp' < t1.'score_timestamp' OR " +
+						"(t2.'score_timestamp' = t1.'score_timestamp' AND t2.'id' < t1.'id')" +
+					"))" +
 			") as position from '%s' as t1 where id = ?";
 	private final Map<String, String> CREATE_TABLE = ImmutableMap.of(
-			"sqlite", "create table if not exists '%s' (id TEXT PRIMARY KEY, value DECIMAL(65, 5)"+columnBuilder("DECIMAL(65, 5)")+", namecache TEXT, prefixcache TEXT, suffixcache TEXT, displaynamecache TEXT)",
-			"h2", "create table if not exists '%s' ('id' VARCHAR(255) PRIMARY KEY, 'value' DECIMAL(65, 5)"+columnBuilder("DECIMAL(65, 5)")+", 'namecache' VARCHAR(255), 'prefixcache' VARCHAR(1024), 'suffixcache' VARCHAR(1024), 'displaynamecache' VARCHAR(2048))",
-			"mysql", "create table if not exists '%s' ('id' VARCHAR(255) PRIMARY KEY, 'value' DECIMAL(65, 5)"+columnBuilder("DECIMAL(65, 5)")+", 'namecache' VARCHAR(255), 'prefixcache' VARCHAR(1024), 'suffixcache' VARCHAR(1024), 'displaynamecache' VARCHAR(2048))"
+			"sqlite", "create table if not exists '%s' (id TEXT PRIMARY KEY, value DECIMAL(65, 5), score_timestamp BIGINT"+columnBuilder("DECIMAL(65, 5)")+", namecache TEXT, prefixcache TEXT, suffixcache TEXT, displaynamecache TEXT)",
+			"h2", "create table if not exists '%s' ('id' VARCHAR(255) PRIMARY KEY, 'value' DECIMAL(65, 5), 'score_timestamp' BIGINT"+columnBuilder("DECIMAL(65, 5)")+", 'namecache' VARCHAR(255), 'prefixcache' VARCHAR(1024), 'suffixcache' VARCHAR(1024), 'displaynamecache' VARCHAR(2048))",
+			"mysql", "create table if not exists '%s' ('id' VARCHAR(255) PRIMARY KEY, 'value' DECIMAL(65, 5), 'score_timestamp' BIGINT"+columnBuilder("DECIMAL(65, 5)")+", 'namecache' VARCHAR(255), 'prefixcache' VARCHAR(1024), 'suffixcache' VARCHAR(1024), 'displaynamecache' VARCHAR(2048))"
 	);
 	private static final String CUSTOM_KEY_MEMBERS_TABLE = "custom_key_members";
 	private final Map<String, String> CREATE_CUSTOM_KEY_MEMBERS_TABLE = ImmutableMap.of(
@@ -67,10 +70,11 @@ public class Cache {
 			"sqlite", "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';"
 	);
 	private final String DROP_TABLE = "drop table '%s';";
-	private final String INSERT_PLAYER = "insert into '%s' ('id', 'value', 'namecache', 'prefixcache', 'suffixcache', 'displaynamecache'"+tableBuilder()+") values (?, ?, ?, ?, ?, ?"+qBuilder()+")";
-	private final String UPDATE_PLAYER = "update '%s' set 'value'=?, 'namecache'=?, 'prefixcache'=?, 'suffixcache'=?, 'displaynamecache'=?"+updateBuilder()+" where id=?";
-	private final String INSERT_OR_UPDATE_PLAYER = "insert into '%s' ('id', 'value', 'namecache', 'prefixcache', 'suffixcache', 'displaynamecache'"+tableBuilder()+") values (?, ?, ?, ?, ?, ?"+qBuilder()+") ON DUPLICATE KEY update 'value'=?, 'namecache'=?, 'prefixcache'=?, 'suffixcache'=?, 'displaynamecache'=?"+updateBuilder();
-	private final String INSERT_OR_UPDATE_PLAYER_H2 = "merge into '%s' ('id', 'value', 'namecache', 'prefixcache', 'suffixcache', 'displaynamecache'"+tableBuilder()+") values (?, ?, ?, ?, ?, ?"+qBuilder()+")";
+	private final String INSERT_PLAYER = "insert into '%s' ('id', 'value', 'score_timestamp', 'namecache', 'prefixcache', 'suffixcache', 'displaynamecache'"+tableBuilder()+") values (?, ?, ?, ?, ?, ?, ?"+qBuilder()+")";
+	private final String UPDATE_PLAYER = "update '%s' set 'value'=?, 'score_timestamp'=?, 'namecache'=?, 'prefixcache'=?, 'suffixcache'=?, 'displaynamecache'=?"+updateBuilder()+" where id=?";
+	private final String INSERT_OR_UPDATE_PLAYER = "insert into '%s' ('id', 'value', 'score_timestamp', 'namecache', 'prefixcache', 'suffixcache', 'displaynamecache'"+tableBuilder()+") values (?, ?, ?, ?, ?, ?, ?"+qBuilder()+") ON DUPLICATE KEY update 'value'=?, 'score_timestamp'=?, 'namecache'=?, 'prefixcache'=?, 'suffixcache'=?, 'displaynamecache'=?"+updateBuilder();
+	private final String INSERT_OR_UPDATE_PLAYER_H2 = "merge into '%s' ('id', 'value', 'score_timestamp', 'namecache', 'prefixcache', 'suffixcache', 'displaynamecache'"+tableBuilder()+") values (?, ?, ?, ?, ?, ?, ?"+qBuilder()+")";
+	private final String QUERY_VALUE_AND_SCORE_TIMESTAMP = "select 'value', 'score_timestamp' from '%s' where id=?";
 	private final String QUERY_LASTTOTAL = "select '%s' from '%s' where id=?";
 	private final String QUERY_LASTRESET = "select '%s' from '%s' limit 1";
 	private final String QUERY_IDVALUE = "select id,'value' from '%s'";
@@ -78,6 +82,7 @@ public class Cache {
 	private final String QUERY_ALL = "select * from '%s'";
 	private final String CREATE_TIMESTAMP_INDEX = "create index '%s_timestamp' on '%s' (%s_timestamp)";
 	private final String CREATE_VALUE_INDEX = "create index '%s' on '%s' ('%s')";
+	private final String CREATE_RANKING_INDEX = "create index '%s' on '%s' ('%s' %s, 'score_timestamp' asc, 'id' asc)";
 
 
 
@@ -135,6 +140,10 @@ public class Cache {
 	 * @return The StatEntry representing the position of the board
 	 */
 	public StatEntry getStat(int position, String board, TimedType type) {
+		return getStat(position, board, type, true);
+	}
+
+	private StatEntry getStat(int position, String board, TimedType type, boolean retrySchemaUpdate) {
 		if(!plugin.getTopManager().boardExists(board)) {
 			if(!nonExistantBoards.contains(board)) {
 				nonExistantBoards.add(board);
@@ -159,6 +168,9 @@ public class Cache {
 				}
 			}
 		} catch(SQLException e) {
+			if(retrySchemaUpdate && isScoreTimestampColumnError(e) && ensureScoreTimestampColumn(board)) {
+				return getStat(position, board, type, false);
+			}
 			plugin.getLogger().log(Level.WARNING, "Unable to get stat of player:", e);
 			return StatEntry.error(position, board, type);
 		}
@@ -176,6 +188,10 @@ public class Cache {
 	}
 
 	private StatEntry getStatEntry(String entryId, String board, TimedType type, String debugName) {
+		return getStatEntry(entryId, board, type, debugName, true);
+	}
+
+	private StatEntry getStatEntry(String entryId, String board, TimedType type, String debugName, boolean retrySchemaUpdate) {
 		long start = System.currentTimeMillis();
 		if(!plugin.getTopManager().boardExists(board)) {
 			if(!nonExistantBoards.contains(board)) {
@@ -239,6 +255,9 @@ public class Cache {
 				}
 			}
 		} catch (SQLException e) {
+			if(retrySchemaUpdate && isScoreTimestampColumnError(e) && ensureScoreTimestampColumn(board)) {
+				return getStatEntry(entryId, board, type, debugName, false);
+			}
 			plugin.getLogger().log(Level.WARNING, "Unable to get position/value of entry " + debugName + ":", e);
 			return StatEntry.error(-1, board, type);
 		}
@@ -346,6 +365,11 @@ public class Cache {
 					String message = e.getMessage();
 					if((message == null || !message.contains("already exists")) && !message.contains("Duplicate key") && e.getErrorCode() != 1061) throw e;
 				}
+				try {
+					createRankingIndexes(conn, tablePrefix+name, index);
+				} catch(SQLException e) {
+					plugin.getLogger().log(Level.WARNING, "Unable to create optimized ranking index for " + name + ":", e);
+				}
 
 				if(type == TimedType.ALLTIME) continue;
 
@@ -377,6 +401,77 @@ public class Cache {
 			}
 			return false;
 		}
+	}
+
+	private void createRankingIndexes(Connection conn, String tableName, String index) throws SQLException {
+		createRankingIndex(conn, tableName, index, "asc");
+		createRankingIndex(conn, tableName, index, "desc");
+	}
+
+	private void createRankingIndex(Connection conn, String tableName, String index, String direction) throws SQLException {
+		try (PreparedStatement ps = conn.prepareStatement(method.formatStatement(String.format(
+				CREATE_RANKING_INDEX,
+				rankingIndexName(tableName, index, direction),
+				tableName,
+				index,
+				direction
+		)))) {
+			ps.executeUpdate();
+		} catch(SQLException e) {
+			String message = e.getMessage();
+			if((message == null || !message.contains("already exists")) && !message.contains("Duplicate key") && e.getErrorCode() != 1061) {
+				throw e;
+			}
+		}
+	}
+
+	public static String rankingIndexName(String tableName, String index, String direction) {
+		String raw = tableName + "_" + index + "_rank_" + direction;
+		String cleaned = raw.replaceAll("[^A-Za-z0-9_]", "_");
+		if(cleaned.length() <= 48) return cleaned;
+		return cleaned.substring(0, 39) + "_" + Integer.toHexString(cleaned.hashCode());
+	}
+
+	private boolean ensureScoreTimestampColumn(String board) {
+		try (Connection conn = method.getConnection()) {
+			ensureScoreTimestampColumn(conn, board);
+			return true;
+		} catch(SQLException e) {
+			plugin.getLogger().log(Level.WARNING, "Unable to repair score_timestamp column for " + board + ":", e);
+			return false;
+		}
+	}
+
+	private void ensureScoreTimestampColumn(Connection conn, String board) throws SQLException {
+		try (PreparedStatement ps = conn.prepareStatement(String.format(
+				method.formatStatement("alter table '%s' add column 'score_timestamp' BIGINT DEFAULT 0"),
+				tablePrefix+board
+		))) {
+			ps.executeUpdate();
+		} catch(SQLException e) {
+			if(!isDuplicateColumnError(e)) throw e;
+		}
+
+		for(TimedType type : TimedType.values()) {
+			String index = type == TimedType.ALLTIME ? "value" : type.lowerName()+"_delta";
+			try {
+				createRankingIndexes(conn, tablePrefix+board, index);
+			} catch(SQLException e) {
+				plugin.getLogger().log(Level.WARNING, "Unable to create optimized ranking index for " + board + ":", e);
+			}
+		}
+	}
+
+	private boolean isScoreTimestampColumnError(SQLException e) {
+		String message = e.getMessage();
+		return message != null && message.toLowerCase(Locale.ROOT).contains("score_timestamp");
+	}
+
+	private boolean isDuplicateColumnError(SQLException e) {
+		String message = e.getMessage();
+		if(message == null) return false;
+		String lower = message.toLowerCase(Locale.ROOT);
+		return lower.contains("duplicate") || lower.contains("already exists") || e.getErrorCode() == 1060 || e.getErrorCode() == 42121;
 	}
 
 	public boolean removePlayer(String board, String playerName) {
@@ -877,72 +972,76 @@ public class Cache {
 
 
 			if(debug) Debug.info("Updating "+player.getName()+" on board "+board+" with values v: "+output+" suffix: "+ finalSuffix +" prefix: "+ finalPrefix);
-			try(Connection conn = method.getConnection();
-			    PreparedStatement statement = conn.prepareStatement(String.format(
+			try(Connection conn = method.getConnection()) {
+				long scoreTimestamp = getScoreTimestamp(conn, board, finalEntryId, output);
+				try(PreparedStatement statement = conn.prepareStatement(String.format(
 						method.formatStatement(method.getName().equals("h2") ? INSERT_OR_UPDATE_PLAYER_H2 : INSERT_OR_UPDATE_PLAYER),
 						tablePrefix+board
 				))) {
-				statement.setString(1, finalEntryId);
-				statement.setDouble(2, output);
-				statement.setString(3, finalEntryName);
-				statement.setString(4, finalPrefix);
-				statement.setString(5, finalSuffix);
-				statement.setString(6, finalDisplayName);
+					statement.setString(1, finalEntryId);
+					statement.setDouble(2, output);
+					statement.setLong(3, scoreTimestamp);
+					statement.setString(4, finalEntryName);
+					statement.setString(5, finalPrefix);
+					statement.setString(6, finalSuffix);
+					statement.setString(7, finalDisplayName);
 
-				Map<TimedType, Double> timedTypeValues = new HashMap<>();
-				timedTypeValues.put(TimedType.ALLTIME, output);
+					Map<TimedType, Double> timedTypeValues = new HashMap<>();
+					timedTypeValues.put(TimedType.ALLTIME, output);
 
-				int i = 6;
-				for(TimedType type : TimedType.values()) {
-					if(type == TimedType.ALLTIME) continue;
-					long lastReset = plugin.getTopManager().getLastReset(board, type)*1000;
-					if(plugin.isShuttingDown()) {
-						return;
-					}
-					Double lastTotal = lastTotals.get(type);
-					double lastTotalNumber = lastTotal == null ? output : lastTotal;
-					double timedOut = output-lastTotalNumber;
-					statement.setDouble(++i, timedOut); // delta
-					statement.setDouble(++i, lastTotalNumber); // lasttotal
-					statement.setLong(++i, lastReset == 0 ? System.currentTimeMillis() : lastReset); // timestamp
-					timedTypeValues.put(type, timedOut);
-				}
-				if(!method.getName().equals("h2")) {
-					statement.setDouble(++i, output);
-					statement.setString(++i, finalEntryName);
-					statement.setString(++i, finalPrefix);
-					statement.setString(++i, finalSuffix);
-					statement.setString(++i, finalDisplayName);
-
+					int i = 7;
 					for(TimedType type : TimedType.values()) {
 						if(type == TimedType.ALLTIME) continue;
+						long lastReset = plugin.getTopManager().getLastReset(board, type)*1000;
+						if(plugin.isShuttingDown()) {
+							return;
+						}
 						Double lastTotal = lastTotals.get(type);
 						double lastTotalNumber = lastTotal == null ? output : lastTotal;
 						double timedOut = output-lastTotalNumber;
-						statement.setDouble(++i, timedOut);
+						statement.setDouble(++i, timedOut); // delta
+						statement.setDouble(++i, lastTotalNumber); // lasttotal
+						statement.setLong(++i, lastReset == 0 ? System.currentTimeMillis() : lastReset); // timestamp
+						timedTypeValues.put(type, timedOut);
 					}
-				}
+					if(!method.getName().equals("h2")) {
+						statement.setDouble(++i, output);
+						statement.setLong(++i, scoreTimestamp);
+						statement.setString(++i, finalEntryName);
+						statement.setString(++i, finalPrefix);
+						statement.setString(++i, finalSuffix);
+						statement.setString(++i, finalDisplayName);
 
-				for (Map.Entry<TimedType, Double> timedTypeDoubleEntry : timedTypeValues.entrySet()) {
-					TimedType type = timedTypeDoubleEntry.getKey();
-					double timedOut = timedTypeDoubleEntry.getValue();
-
-					StatEntry statEntry = plugin.getTopManager().getCachedStatEntry(finalEntryId, board, type, false);
-					if(statEntry != null && finalEntryId.equals(statEntry.getEntryId())) {
-						statEntry.changeScore(timedOut, finalPrefix, finalSuffix);
-					}
-
-					Integer position = plugin.getTopManager()
-							.positionEntryCache.getOrDefault(finalEntryId, new HashMap<>())
-							.get(new BoardType(board, type));
-					if(position != null) {
-						StatEntry stat = plugin.getTopManager().getCachedStat(new PositionBoardType(position, board, type), false);
-						if(stat != null && finalEntryId.equals(stat.getEntryId())) {
-							stat.changeScore(timedOut, finalPrefix, finalSuffix);
+						for(TimedType type : TimedType.values()) {
+							if(type == TimedType.ALLTIME) continue;
+							Double lastTotal = lastTotals.get(type);
+							double lastTotalNumber = lastTotal == null ? output : lastTotal;
+							double timedOut = output-lastTotalNumber;
+							statement.setDouble(++i, timedOut);
 						}
 					}
+
+					for (Map.Entry<TimedType, Double> timedTypeDoubleEntry : timedTypeValues.entrySet()) {
+						TimedType type = timedTypeDoubleEntry.getKey();
+						double timedOut = timedTypeDoubleEntry.getValue();
+
+						StatEntry statEntry = plugin.getTopManager().getCachedStatEntry(finalEntryId, board, type, false);
+						if(statEntry != null && finalEntryId.equals(statEntry.getEntryId())) {
+							statEntry.changeScore(timedOut, finalPrefix, finalSuffix);
+						}
+
+						Integer position = plugin.getTopManager()
+								.positionEntryCache.getOrDefault(finalEntryId, new HashMap<>())
+								.get(new BoardType(board, type));
+						if(position != null) {
+							StatEntry stat = plugin.getTopManager().getCachedStat(new PositionBoardType(position, board, type), false);
+							if(stat != null && finalEntryId.equals(stat.getEntryId())) {
+								stat.changeScore(timedOut, finalPrefix, finalSuffix);
+							}
+						}
+					}
+					statement.executeUpdate();
 				}
-				statement.executeUpdate();
 
 			} catch(SQLException e) {
 				if(plugin.isShuttingDown()) return;
@@ -959,6 +1058,33 @@ public class Cache {
 
 	public Double getLastTotal(String board, OfflinePlayer player, TimedType type) {
 		return getLastTotal(board, player.getUniqueId().toString(), type);
+	}
+
+	private long getScoreTimestamp(Connection conn, String board, String entryId, double newValue) throws SQLException {
+		long now = System.currentTimeMillis();
+		try (PreparedStatement ps = conn.prepareStatement(String.format(
+				method.formatStatement(QUERY_VALUE_AND_SCORE_TIMESTAMP),
+				tablePrefix+board
+		))) {
+			ps.setString(1, entryId);
+			try (ResultSet rs = ps.executeQuery()) {
+				if(!rs.next()) {
+					return now;
+				}
+				double oldValue = rs.getDouble(1);
+				long oldTimestamp = rs.getLong(2);
+				if(Double.compare(oldValue, newValue) == 0 && oldTimestamp > 0) {
+					return oldTimestamp;
+				}
+				return now;
+			}
+		} catch(SQLException e) {
+			if(isScoreTimestampColumnError(e)) {
+				ensureScoreTimestampColumn(conn, board);
+				return now;
+			}
+			throw e;
+		}
 	}
 
 	public Double getLastTotal(String board, String entryId, TimedType type) {
@@ -1098,11 +1224,12 @@ public class Cache {
 				))) {
 					statement.setString(1, row.getId());
 					statement.setDouble(2, row.getValue());
-					statement.setString(3, row.getNamecache());
-					statement.setString(4, row.getPrefixcache());
-					statement.setString(5, row.getSuffixcache());
-					statement.setString(6, row.getDisplaynamecache());
-					int i = 6;
+					statement.setLong(3, row.getScoreTimestamp());
+					statement.setString(4, row.getNamecache());
+					statement.setString(5, row.getPrefixcache());
+					statement.setString(6, row.getSuffixcache());
+					statement.setString(7, row.getDisplaynamecache());
+					int i = 7;
 					for(TimedType type : TimedType.values()) {
 						if(type == TimedType.ALLTIME) continue;
 						statement.setDouble(++i, row.getDeltas().get(type));
@@ -1220,10 +1347,10 @@ public class Cache {
 		}
 		try {
 			uuidRaw = r.getString(1);
-			name = r.getString(3);
-			prefix = r.getString(4);
-			suffix = r.getString(5);
-			displayName = r.getString(6);
+			name = r.getString(4);
+			prefix = r.getString(5);
+			suffix = r.getString(6);
+			displayName = r.getString(7);
 			value = r.getDouble(dataSortByIndexes.computeIfAbsent(sortBy,
 					k -> {
 						try {

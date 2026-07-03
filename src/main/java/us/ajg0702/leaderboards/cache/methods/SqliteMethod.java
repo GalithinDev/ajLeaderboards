@@ -107,6 +107,37 @@ public class SqliteMethod implements CacheMethod {
                 statement.executeUpdate("PRAGMA user_version = 5;");
                 version = 5;
             }
+            if(version == 5) {
+                plugin.getLogger().info("Running SQLite table updater (pv"+version+")");
+
+                for(String b : cacheInstance.getDbTableList()) {
+                    try {
+                        statement.executeUpdate("alter table `"+b+"` add column score_timestamp BIGINT DEFAULT 0");
+                    } catch(SQLException e) {
+                        String message = e.getMessage();
+                        if(message == null || !message.contains("duplicate column name")) {
+                            throw e;
+                        }
+                    }
+                }
+
+                statement.executeUpdate("PRAGMA user_version = 6;");
+                version = 6;
+            }
+            if(version == 6) {
+                plugin.getLogger().info("Running SQLite table updater (pv"+version+")");
+
+                for(String b : cacheInstance.getDbTableList()) {
+                    for (TimedType type : TimedType.values()) {
+                        String index = type == TimedType.ALLTIME ? "value" : type.lowerName()+"_delta";
+                        createRankingIndex(statement, b, index, "asc");
+                        createRankingIndex(statement, b, index, "desc");
+                    }
+                }
+
+                statement.executeUpdate("PRAGMA user_version = 7;");
+                version = 7;
+            }
         } catch (SQLException e) {
             String message = e.getMessage();
             if(message != null && message.contains("duplicate column name")) {
@@ -119,6 +150,12 @@ public class SqliteMethod implements CacheMethod {
                 e.printStackTrace();
             }
         }
+    }
+
+    private void createRankingIndex(Statement statement, String tableName, String index, String direction) throws SQLException {
+        statement.executeUpdate(
+                "create index if not exists `" + Cache.rankingIndexName(tableName, index, direction) + "` on `" + tableName + "` (`" + index + "` " + direction + ", `score_timestamp` asc, `id` asc)"
+        );
     }
 
     @Override

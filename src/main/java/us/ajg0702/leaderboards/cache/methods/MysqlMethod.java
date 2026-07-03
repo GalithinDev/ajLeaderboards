@@ -193,6 +193,39 @@ public class MysqlMethod implements CacheMethod {
                     statement.executeUpdate("ALTER TABLE `"+tableName+"` COMMENT = '5';");
                     version = 5;
                 }
+                if(version == 5) {
+                    plugin.getLogger().info("Running MySQL table updater for table "+tableName+" (pv"+version+")");
+
+                    try {
+                        statement.executeUpdate("alter table `"+tableName+"` add column score_timestamp BIGINT DEFAULT 0");
+                    } catch(SQLException e) {
+                        String message = e.getMessage();
+                        if(message != null && message.contains("Duplicate")) {
+                            plugin.getLogger().info("The score_timestamp column already exists for "+tableName+". Bumping DB version.");
+                            try (Statement stmt = conn.createStatement()) {
+                                stmt.executeUpdate("ALTER TABLE `"+tableName+"` COMMENT = '6';");
+                            } catch (SQLException er) {
+                                er.printStackTrace();
+                                throw e;
+                            }
+                        } else {
+                            throw e;
+                        }
+                    }
+                    statement.executeUpdate("ALTER TABLE `"+tableName+"` COMMENT = '6';");
+                    version = 6;
+                }
+                if(version == 6) {
+                    plugin.getLogger().info("Running MySQL table updater for table "+tableName+" (pv"+version+")");
+
+                    for (TimedType type : TimedType.values()) {
+                        String index = type == TimedType.ALLTIME ? "value" : type.lowerName()+"_delta";
+                        createRankingIndex(conn, tableName, index, "asc");
+                        createRankingIndex(conn, tableName, index, "desc");
+                    }
+                    statement.executeUpdate("ALTER TABLE `"+tableName+"` COMMENT = '7';");
+                    version = 7;
+                }
                 try {
                     statement.executeUpdate("alter table `"+tableName+"` modify column `id` VARCHAR(255) NOT NULL");
                 } catch(SQLException e) {
@@ -202,6 +235,19 @@ public class MysqlMethod implements CacheMethod {
             }
         } catch (SQLException e) {
             e.printStackTrace();
+        }
+    }
+
+    private void createRankingIndex(Connection conn, String tableName, String index, String direction) throws SQLException {
+        try (Statement stmt = conn.createStatement()) {
+            stmt.executeUpdate(
+                    "create index `" + Cache.rankingIndexName(tableName, index, direction) + "` on `"+tableName+"` (`" + index + "` " + direction + ", `score_timestamp` asc, `id` asc)"
+            );
+        } catch(SQLException e) {
+            String message = e.getMessage();
+            if((message == null || !message.contains("Duplicate key name")) && e.getErrorCode() != 1061) {
+                throw e;
+            }
         }
     }
 
