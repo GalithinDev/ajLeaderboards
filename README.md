@@ -4,7 +4,7 @@ ajLeaderboards is a plugin to allow you to create leaderboards for basically any
 
 ![Features](https://ajg0702.us/img/plugins/header.php?r=1&text=Features)
 
-- Supports server versions 1.8.x-1.21.x & 26.1.x and will (almost certainly) work fine on new MC versions without requiring an update.
+- Supports server versions 1.8.x-1.21.x, 26.1.x, and 26.2.x.
 - Can be used to make leaderboards from basically any plugin, it just needs to have a PAPI placeholder that returns a number.
 - Can show player prefixes/suffixes (from Vault) on the leaderboard
 - Display leaderboards anywhere that PlaceholderAPI is supported (holograms / display entities, NPCs, etc.)

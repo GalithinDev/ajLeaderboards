@@ -29,15 +29,16 @@ repositories {
 dependencies {
     testImplementation("junit:junit:4.12")
     testImplementation("com.google.code.gson:gson:2.8.9")
-    testImplementation("org.spigotmc:spigot-api:1.18.2-R0.1-SNAPSHOT")
+    testImplementation("org.spigotmc:spigot-api:26.2-R0.1-SNAPSHOT")
 
     implementation("io.github.slimjar:slimjar:1.2.7")
     compileOnly("com.github.MilkBowl:VaultAPI:1.7")
-    compileOnly("org.spigotmc:spigot-api:1.18.2-R0.1-SNAPSHOT")
+    compileOnly("org.spigotmc:spigot-api:26.2-R0.1-SNAPSHOT")
     compileOnly("me.clip:placeholderapi:2.11.6")
-    compileOnly("net.william278.husksync:husksync-bukkit:3.8.7+1.21.8")
+    compileOnly("net.william278.husksync:husksync-bukkit:3.8.7")
     compileOnly("org.xerial:sqlite-jdbc:3.32.3.2")
     compileOnly("org.spongepowered:configurate-yaml:4.0.0")
+    compileOnly("com.google.code.findbugs:jsr305:3.0.2")
 
     implementation("net.kyori:adventure-api:4.26.1")
     implementation("net.kyori:adventure-text-minimessage:4.26.1")
