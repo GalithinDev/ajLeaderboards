@@ -128,6 +128,16 @@ tasks.shadowJar {
     }
 }
 
+// Keep the regular and shaded artifacts from overwriting each other during `build`.
+// The unclassified JAR is the deployable plugin and must contain ajUtils/commands.
+tasks.jar {
+    archiveClassifier.set("unshaded")
+}
+
+tasks.build {
+    dependsOn(tasks.shadowJar)
+}
+
 publishing {
     publications {
         create<MavenPublication>("mavenJava") {
