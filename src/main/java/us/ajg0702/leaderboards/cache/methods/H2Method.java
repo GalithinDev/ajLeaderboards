@@ -134,7 +134,8 @@ public class H2Method implements CacheMethod {
                     for (TimedType type : TimedType.values()) {
                         String index = type == TimedType.ALLTIME ? "value" : type.lowerName()+"_delta";
                         conn.createStatement().executeUpdate(
-                                "create index if not exists `" + index + "` on `"+tableName+"` (`" + index + "`)"
+                                "create index if not exists " + quoteIdentifier(Cache.rankingIndexName(tableName, index, "legacy"))
+                                        + " on " + quoteIdentifier(tableName) + " (" + quoteIdentifier(index) + ")"
                         );
                     }
                     statement.executeUpdate("COMMENT ON TABLE \""+tableName+"\" IS '3';");
@@ -182,8 +183,14 @@ public class H2Method implements CacheMethod {
 
     private void createRankingIndex(Connection conn, String tableName, String index, String direction) throws SQLException {
         conn.createStatement().executeUpdate(
-                "create index if not exists `" + Cache.rankingIndexName(tableName, index, direction) + "` on `" + tableName + "` (`" + index + "` " + direction + ", `score_timestamp` asc, `id` asc)"
+                "create index if not exists " + quoteIdentifier(Cache.rankingIndexName(tableName, index, direction))
+                        + " on " + quoteIdentifier(tableName) + " (" + quoteIdentifier(index) + " " + direction
+                        + ", " + quoteIdentifier("score_timestamp") + " asc, " + quoteIdentifier("id") + " asc)"
         );
+    }
+
+    private static String quoteIdentifier(String identifier) {
+        return "\"" + identifier.replace("\"", "\"\"") + "\"";
     }
 
     @Override

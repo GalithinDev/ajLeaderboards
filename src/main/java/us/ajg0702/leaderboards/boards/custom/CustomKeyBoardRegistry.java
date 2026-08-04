@@ -6,6 +6,9 @@ import org.spongepowered.configurate.ConfigurationNode;
 import us.ajg0702.leaderboards.LeaderboardPlugin;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -31,7 +34,7 @@ public class CustomKeyBoardRegistry {
         addFromNode(plugin.getAConfig().getNode(), plugin.getLogger(), boards);
 
         File configFile = new File(plugin.getDataFolder(), "config.yml");
-        YamlConfiguration fileConfig = YamlConfiguration.loadConfiguration(configFile);
+        YamlConfiguration fileConfig = loadTabTolerantConfiguration(configFile, plugin.getLogger());
         boolean fileHasSection = fileConfig.isConfigurationSection(SECTION);
         addFromConfig(fileConfig, plugin.getLogger(), boards);
 
@@ -39,6 +42,25 @@ public class CustomKeyBoardRegistry {
                 ", exists=" + configFile.exists() +
                 ", file-has-custom-key-boards=" + fileHasSection;
         return new CustomKeyBoardRegistry(boards, debugInfo);
+    }
+
+    private static YamlConfiguration loadTabTolerantConfiguration(File configFile, Logger logger) {
+        YamlConfiguration configuration = new YamlConfiguration();
+        if (!configFile.isFile()) {
+            return configuration;
+        }
+
+        try {
+            String contents = Files.readString(configFile.toPath(), StandardCharsets.UTF_8);
+            if (contents.indexOf('\t') >= 0) {
+                logger.warning("config.yml contains tab characters; treating each tab as two spaces while loading custom-key boards.");
+                contents = contents.replace("\t", "  ");
+            }
+            configuration.loadFromString(contents);
+        } catch (IOException | org.bukkit.configuration.InvalidConfigurationException exception) {
+            logger.log(java.util.logging.Level.WARNING, "Unable to load custom-key boards from config.yml", exception);
+        }
+        return configuration;
     }
 
     public static CustomKeyBoardRegistry fromNode(ConfigurationNode config, Logger logger) {
